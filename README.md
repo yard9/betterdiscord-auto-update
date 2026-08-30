@@ -53,37 +53,64 @@ PowerShell. Windows already includes the version this uses.
 
 ### Step 1: install the BetterDiscord command line tool
 
-This tool relies on `bdcli`, the official BetterDiscord command line tool. The
-quickest way to get it is `winget`, the app installer built into Windows.
+This relies on `bdcli`, the official BetterDiscord command line tool. The
+easiest way to get it is `winget`, the app installer built into Windows.
 
-Open **Terminal** or **PowerShell** from the Start menu and run:
+Open **Terminal** from the Start menu and run:
 
 ```powershell
 winget install --id betterdiscord.cli
 ```
 
-Close the window and open a new one afterwards, so that Windows picks up the
-newly installed command.
+Wait for it to report success.
+
+One thing to be aware of: `bdcli` will often not become a command you can type
+yourself. Windows finds programs by looking through a list of folders called
+the PATH, and this particular package does not reliably add itself to it. That
+is fine, and nothing to fix. The scripts here look for `bdcli` in the folders
+winget installs into, so they find it whether or not you can type it. If you
+try `bdcli version` and get told the command is not recognised, ignore it and
+carry on.
 
 ### Step 2: download this tool
 
-Download the latest release from the
-[releases page](https://github.com/yard9/betterdiscord-auto-update/releases),
-then extract the zip file somewhere sensible and permanent, such as
-`Documents\BetterDiscord-AutoUpdate`. The scheduled task will point at
-whichever folder you choose, so moving it later means setting it up again.
+Go to the
+[releases page](https://github.com/yard9/betterdiscord-auto-update/releases)
+and download the zip from the latest release. Extract it somewhere permanent,
+such as inside your Documents folder. The scheduled task points at wherever you
+put it, so moving the folder later means setting it up again.
 
-Windows marks files downloaded from the internet as blocked, which stops
-PowerShell running them. To clear that mark, open PowerShell in the folder you
-extracted to and run:
+### Step 3: open PowerShell inside that folder
+
+This part matters, because the commands below only work from inside the folder
+you extracted.
+
+Right-click the extracted folder, or an empty space inside it, and choose
+**Open in Terminal**. If you do not see that option, open **Terminal** from the
+Start menu and move to the folder yourself using `cd`, followed by the full
+path in quotes:
+
+```powershell
+cd "C:\Users\YourName\Documents\BetterDiscord-AutoUpdate"
+```
+
+Replace that path with wherever you actually extracted it. A quick way to get
+it right is to click the address bar at the top of the File Explorer window,
+which turns it into text you can copy.
+
+The `.\` at the start of the commands that follow means "in the folder I am
+currently in". That is why they will not work from anywhere else.
+
+### Step 4: unblock the files
+
+Windows marks anything downloaded from the internet as blocked, which stops
+PowerShell running it. Clear that mark:
 
 ```powershell
 Get-ChildItem *.ps1 | Unblock-File
 ```
 
-### Step 3: try it once by hand
-
-Still in that folder, run:
+### Step 5: try it once by hand
 
 ```powershell
 .\Update-BetterDiscord.ps1 -Console
@@ -92,15 +119,15 @@ Still in that folder, run:
 The `-Console` switch prints what it is doing rather than only writing to the
 log. You should see it confirm that BetterDiscord is installed and up to date.
 
-If PowerShell refuses to run the script and mentions an execution policy, that
-is Windows being cautious about scripts in general. You can allow this one
-without changing any settings permanently:
+If PowerShell refuses and mentions an execution policy, that is Windows being
+cautious about scripts in general. You can allow this one without changing any
+settings permanently:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Update-BetterDiscord.ps1 -Console
 ```
 
-### Step 4: set it to run automatically
+### Step 6: set it to run automatically
 
 ```powershell
 .\Register-Task.ps1
@@ -112,6 +139,8 @@ two minutes after you sign in, then every six hours while your PC is on. It
 runs silently, so you will not see a window appear.
 
 ## Checking it worked
+
+These commands work from anywhere, so you do not need to be in the folder.
 
 To see the task and confirm it ran successfully:
 
@@ -134,6 +163,8 @@ Start-ScheduledTask -TaskName "BetterDiscord Auto Update"
 ```
 
 ## Options
+
+Run these from inside the folder, as in step 3.
 
 ```powershell
 # Reinstall right now, even though Discord is open.
@@ -179,10 +210,21 @@ BetterDiscord itself is untouched and stays installed.
 
 ## If something goes wrong
 
-**The log says bdcli was not found.** Step 1 either did not finish or the new
-command has not been picked up yet. Open a fresh PowerShell window and run
-`bdcli version` to check. If that fails, run the `winget install` command
-again.
+**PowerShell says the term `.\Update-BetterDiscord.ps1` is not recognised.**
+You are not in the right folder. Go back to step 3. You can check where you are
+by running `Get-Location`, and see what is in that folder with `Get-ChildItem`.
+
+**The log says bdcli was not found.** The winget install in step 1 did not
+finish. Check whether the files arrived:
+
+```powershell
+Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Recurse -Filter bdcli.exe
+```
+
+If that lists a file, the tool will find it and something else is wrong. If it
+lists nothing, run the `winget install` command from step 1 again. Do not judge
+this by whether you can type `bdcli` yourself, because as described in step 1
+that often does not work even on a correct installation.
 
 **The log says BetterDiscord is missing but Discord is running.** This is
 working as intended. Reinstalling has to close Discord, so the tool will not do
