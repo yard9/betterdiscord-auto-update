@@ -3,26 +3,20 @@
     Registers the scheduled task that runs Update-BetterDiscord.ps1.
 
 .DESCRIPTION
-    Creates a per-user task with two triggers:
-
-      - a short delay after logon, which is the boot pass;
-      - a repeating pass thereafter, which picks up a Discord or plugin update
-        that lands part way through the day.
-
-    The task runs as the current user with ordinary privileges. Nothing here
-    needs administrator rights, because BetterDiscord, Discord and bdcli all
-    live under the user profile.
+    Creates a task under your own account with two triggers: one shortly after
+    you sign in, and one that repeats through the day. Administrator rights are
+    not required, because Discord, BetterDiscord and bdcli all live inside your
+    user profile.
 
 .PARAMETER Channel
     Which Discord channel to maintain. Defaults to stable.
 
 .PARAMETER LogonDelayMinutes
-    How long after logon the boot pass runs. The default keeps it clear of the
-    logon rush so it does not compete for disk and network while the desktop is
-    still settling.
+    How long to wait after sign-in before the first run, leaving the desktop
+    free to finish starting up.
 
 .PARAMETER RepeatHours
-    Interval for the repeating pass. Set to 0 to register the logon trigger only.
+    How often to repeat afterwards. Set to 0 for a sign-in trigger only.
 
 .PARAMETER TaskName
     Name of the scheduled task.
@@ -34,7 +28,7 @@
     .\Register-Task.ps1
 
 .EXAMPLE
-    .\Register-Task.ps1 -RepeatHours 12
+    .\Register-Task.ps1 -Channel ptb -RepeatHours 12
 
 .EXAMPLE
     .\Register-Task.ps1 -Unregister
@@ -71,9 +65,11 @@ if ($Unregister) {
 }
 
 if (-not (Test-Path -LiteralPath $ScriptPath)) {
-    throw "Update-BetterDiscord.ps1 was not found next to this script at $ScriptPath"
+    throw "Update-BetterDiscord.ps1 was not found beside this script at $ScriptPath"
 }
 
+# Windows PowerShell 5.1 ships with Windows, so the task does not depend on
+# PowerShell 7 being installed.
 $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 
 $action = New-ScheduledTaskAction -Execute $powershell -Argument (
@@ -81,7 +77,6 @@ $action = New-ScheduledTaskAction -Execute $powershell -Argument (
 )
 
 $user = "$env:USERDOMAIN\$env:USERNAME"
-
 $triggers = @()
 
 $logonTrigger = New-ScheduledTaskTrigger -AtLogOn -User $user
@@ -91,8 +86,8 @@ if ($LogonDelayMinutes -gt 0) {
 $triggers += $logonTrigger
 
 if ($RepeatHours -gt 0) {
-    # Ten years stands in for "indefinitely"; the scheduler rejects
-    # TimeSpan.MaxValue as out of range.
+    # Ten years stands in for an unlimited duration, which the scheduler will
+    # not accept as a value.
     $triggers += New-ScheduledTaskTrigger -Once -At (Get-Date).Date.AddHours(9) `
         -RepetitionInterval (New-TimeSpan -Hours $RepeatHours) `
         -RepetitionDuration (New-TimeSpan -Days 3650)
@@ -116,7 +111,7 @@ if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
 
 Register-ScheduledTask `
     -TaskName $TaskName `
-    -Description 'Repairs the BetterDiscord injection when Discord has updated, then updates BetterDiscord and its plugins.' `
+    -Description 'Reinstalls BetterDiscord if a Discord update has left it behind, and keeps it on the latest release.' `
     -Action $action `
     -Trigger $triggers `
     -Settings $settings `
@@ -127,4 +122,4 @@ Write-Host "  Script:  $ScriptPath"
 Write-Host "  Channel: $Channel"
 Write-Host "  Log:     $env:LOCALAPPDATA\BetterDiscordAutoUpdate\update.log"
 Write-Host ''
-Write-Host "Run it now with: Start-ScheduledTask -TaskName `"$TaskName`""
+Write-Host "To run it straight away: Start-ScheduledTask -TaskName `"$TaskName`""

@@ -1,6 +1,0 @@
-{
-  "_comment": "Copy this file to overrides.json to use it. Keys beginning with an underscore are ignored. Each key is a plugin filename exactly as it appears in %APPDATA%\\BetterDiscord\\plugins, and each value is a direct URL to the built plugin. You only need entries here for plugins that are neither carried by the BetterDiscord store nor declare an @updateUrl header of their own, or for a plugin whose declared @updateUrl has gone stale. overrides.json is listed in .gitignore so your plugin list stays out of version control.",
-  "_example": "Point at the built plugin, not at a repository's working copy. Some repositories keep a small bootstrap stub where you would expect the plugin, and that stub reports a low version number.",
-
-  "SomePlugin.plugin.js": "https://github.com/some-author/SomePlugin/releases/latest/download/SomePlugin.plugin.js"
-}

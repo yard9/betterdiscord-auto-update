@@ -1,157 +1,206 @@
 # BetterDiscord Auto Update
 
-Keeps BetterDiscord, its injection into Discord, and its plugins current on
-Windows without any manual steps. Two PowerShell scripts and a scheduled task,
-built on the official [BetterDiscord CLI](https://github.com/BetterDiscord/cli).
+Reinstalls BetterDiscord automatically when a Discord update leaves it behind,
+and keeps it on the latest version. Set it up once and stop thinking about it.
 
-## Why this exists, and what it does not need to do
+## The problem this solves
 
-BetterDiscord does more for itself than most guides suggest, so it is worth
-being precise about which part actually needs automating. Plenty of the scripts
-you will find online solve a problem that no longer exists.
+BetterDiscord works by adding a small file inside Discord's own program folder.
+Discord loads that file when it starts, which is how your themes and plugins
+appear.
 
-- **The loader updates itself.** BetterDiscord checks its own GitHub releases
-  and updates `betterdiscord.asar` in place.
-- **The injection usually survives a Discord update.** Current BetterDiscord
-  renames Discord's `app.asar` to `betterdiscord.app.asar` and puts a small
-  loader in `resources\app`. A migrator bound to Discord's `before-quit` event
-  carries that arrangement into the newly downloaded `app-<version>` folder.
-  This is why reinject-on-every-boot scripts are the wrong shape against a
-  current install: they fight a problem BetterDiscord already handles, and the
-  older ones target an injection layout that is no longer used.
-- **The gap is a dirty exit.** The migrator only runs when Discord quits
-  cleanly. If Discord is ended from Task Manager, crashes, or the machine is
-  reset while it is open, the migration never runs and the next launch is
-  plain Discord.
-- **Plugin updates need a nudge.** BetterDiscord checks addons periodically but
-  shows a notice rather than applying them, and it only knows about addons
-  carried by the BetterDiscord store.
+When Discord updates itself, it installs the new version into a fresh folder
+and the old one stops being used. BetterDiscord knows about this and copies
+itself across as Discord shuts down, so most of the time an update passes
+without you noticing.
 
-## What the script does
+The catch is that the copy only happens if Discord closes properly. If Discord
+crashes, or you end it from Task Manager, or your PC restarts while it is still
+open, that step never runs. The next time you open Discord, BetterDiscord has
+vanished and you have to install it again by hand.
 
-1. **Injection repair.** Checks the newest `app-*` folder for both
-   `resources\app\index.js` and `resources\betterdiscord.app.asar`. If either is
-   missing it runs `bdcli install`. This is skipped while Discord is running,
-   because repairing has to close and reopen the client; pass `-Force` to
-   override that.
-2. **Loader update.** `bdcli update`.
-3. **Addon updates.** `bdcli plugins update --all` and `bdcli themes update
-   --all` handle everything the store carries. A second pass then re-downloads
-   any plugin declaring an `@updateUrl` header, which covers plugins hosted
-   outside the store.
+This tool watches for exactly that situation and puts BetterDiscord back before
+you notice it has gone.
 
-Each layer is a no-op when there is nothing to do.
+## What it does
 
-## Requirements
+Every time it runs, it performs two checks and takes action only if something
+is actually wrong:
 
-- Windows 10 or 11
-- Discord desktop, installed normally under `%LOCALAPPDATA%` (the Microsoft
-  Store build is not supported by BetterDiscord)
-- BetterDiscord already installed
-- Windows PowerShell 5.1, which ships with Windows
+1. **Is BetterDiscord still installed in the version of Discord that will
+   launch?** If not, it reinstalls it. If Discord happens to be open at the
+   time, it waits, because reinstalling has to close and reopen Discord.
+2. **Is BetterDiscord on the latest version?** If not, it updates it.
 
-## Install
+If both answers are yes, it writes a line to its log and stops. A normal run
+takes well under a second.
+
+It does not touch your plugins, your themes or your settings.
+
+## Before you start
+
+You will need:
+
+- Windows 10 or Windows 11.
+- Discord installed the normal way, from discord.com. The version from the
+  Microsoft Store will not work, because BetterDiscord cannot modify it.
+- BetterDiscord already installed and working.
+
+You do not need administrator rights, and you do not need to install
+PowerShell. Windows already includes the version this uses.
+
+## Installing
+
+### Step 1: install the BetterDiscord command line tool
+
+This tool relies on `bdcli`, the official BetterDiscord command line tool. The
+quickest way to get it is `winget`, the app installer built into Windows.
+
+Open **Terminal** or **PowerShell** from the Start menu and run:
 
 ```powershell
 winget install --id betterdiscord.cli
+```
 
-git clone https://github.com/yard9/betterdiscord-auto-update.git
-cd betterdiscord-auto-update
+Close the window and open a new one afterwards, so that Windows picks up the
+newly installed command.
 
-# Check it behaves before handing it to the scheduler
+### Step 2: download this tool
+
+Download the latest release from the
+[releases page](https://github.com/yard9/betterdiscord-auto-update/releases),
+then extract the zip file somewhere sensible and permanent, such as
+`Documents\BetterDiscord-AutoUpdate`. The scheduled task will point at
+whichever folder you choose, so moving it later means setting it up again.
+
+Windows marks files downloaded from the internet as blocked, which stops
+PowerShell running them. To clear that mark, open PowerShell in the folder you
+extracted to and run:
+
+```powershell
+Get-ChildItem *.ps1 | Unblock-File
+```
+
+### Step 3: try it once by hand
+
+Still in that folder, run:
+
+```powershell
 .\Update-BetterDiscord.ps1 -Console
+```
 
+The `-Console` switch prints what it is doing rather than only writing to the
+log. You should see it confirm that BetterDiscord is installed and up to date.
+
+If PowerShell refuses to run the script and mentions an execution policy, that
+is Windows being cautious about scripts in general. You can allow this one
+without changing any settings permanently:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Update-BetterDiscord.ps1 -Console
+```
+
+### Step 4: set it to run automatically
+
+```powershell
 .\Register-Task.ps1
 ```
 
-`Register-Task.ps1` creates a per-user task called `BetterDiscord Auto Update`
-that runs two minutes after logon and every six hours thereafter. It needs no
-administrator rights, because BetterDiscord, Discord and `bdcli` all live under
-the user profile.
+This creates a scheduled task, which is Windows' built in way of running
+something on a timer. The task is called **BetterDiscord Auto Update** and runs
+two minutes after you sign in, then every six hours while your PC is on. It
+runs silently, so you will not see a window appear.
 
-## Usage
+## Checking it worked
+
+To see the task and confirm it ran successfully:
 
 ```powershell
-# Run a pass now, with output on screen
-.\Update-BetterDiscord.ps1 -Console
+Get-ScheduledTaskInfo -TaskName "BetterDiscord Auto Update"
+```
 
-# Repair the injection even though Discord is open
+`LastTaskResult` of `0` means the last run finished without error.
+
+To read the log:
+
+```powershell
+Get-Content "$env:LOCALAPPDATA\BetterDiscordAutoUpdate\update.log" -Tail 20 -Encoding UTF8
+```
+
+To run it immediately rather than waiting for the next scheduled time:
+
+```powershell
+Start-ScheduledTask -TaskName "BetterDiscord Auto Update"
+```
+
+## Options
+
+```powershell
+# Reinstall right now, even though Discord is open.
+# This will close and reopen Discord.
 .\Update-BetterDiscord.ps1 -Force -Console
 
-# Maintain a different channel
+# Use Discord PTB or Canary instead of the normal release.
 .\Update-BetterDiscord.ps1 -Channel ptb -Console
 .\Register-Task.ps1 -Channel ptb
 
-# Change the schedule, or drop the repeating pass entirely
+# Check every twelve hours instead of every six.
 .\Register-Task.ps1 -RepeatHours 12
+
+# Only check when you sign in, with no repeat during the day.
 .\Register-Task.ps1 -RepeatHours 0
 
-# Run the scheduled task by hand
-Start-ScheduledTask -TaskName "BetterDiscord Auto Update"
+# Start sooner after sign-in.
+.\Register-Task.ps1 -LogonDelayMinutes 1
+```
 
-# Read the log
-Get-Content "$env:LOCALAPPDATA\BetterDiscordAutoUpdate\update.log" -Tail 30 -Encoding UTF8
+Running `Register-Task.ps1` again replaces the existing task, so changing an
+option is simply a matter of running it again with the new value.
 
-# Remove the automation
+## Where it keeps things
+
+| Location | What it is |
+| --- | --- |
+| `%LOCALAPPDATA%\BetterDiscordAutoUpdate\update.log` | The log. Trimmed automatically once it passes 512 KB. |
+| Task Scheduler, under `BetterDiscord Auto Update` | The schedule itself. Visible in the Task Scheduler app. |
+
+Nothing else is created or modified. The tool reads Discord's folders to check
+whether BetterDiscord is present, and everything beyond that is handled by
+`bdcli`.
+
+## Removing it
+
+```powershell
 .\Register-Task.ps1 -Unregister
 ```
 
-## Plugins the script cannot see
+That deletes the scheduled task. You can then delete the folder you extracted.
+BetterDiscord itself is untouched and stays installed.
 
-Most plugins are covered without configuration: `bdcli` handles anything on the
-BetterDiscord store, and the direct pass handles anything declaring an
-`@updateUrl` header.
+## If something goes wrong
 
-A plugin that is on neither list needs an entry in `overrides.json`. Copy
-`overrides.example.json` to `overrides.json` and add one line per plugin:
+**The log says bdcli was not found.** Step 1 either did not finish or the new
+command has not been picked up yet. Open a fresh PowerShell window and run
+`bdcli version` to check. If that fails, run the `winget install` command
+again.
 
-```json
-{
-  "SomePlugin.plugin.js": "https://github.com/some-author/SomePlugin/releases/latest/download/SomePlugin.plugin.js"
-}
-```
+**The log says BetterDiscord is missing but Discord is running.** This is
+working as intended. Reinstalling has to close Discord, so the tool will not do
+it out from under you. Close Discord and it will sort itself out at the next
+run, or use `-Force` to have it happen straight away.
 
-The key is the filename exactly as it appears in
-`%APPDATA%\BetterDiscord\plugins`. An override also takes precedence over the
-plugin's own header, so you can repoint a plugin whose declared `@updateUrl` has
-gone stale.
+**The task shows a result other than 0.** Open the log, which will usually name
+the problem directly.
 
-Point overrides at the **built** plugin. Some repositories keep a small
-bootstrap stub where you would expect the plugin to be, and that stub reports a
-low version number. The script refuses any download whose version is not
-strictly higher than the installed one, so a mistake here is logged rather than
-applied.
+**Discord updated and BetterDiscord disappeared anyway.** Check that the task
+exists and is enabled. Note that the tool repairs things at its next scheduled
+run rather than the instant Discord updates, so a gap of up to six hours is
+normal unless you sign out and back in.
 
-`overrides.json` is listed in `.gitignore`. That is deliberate: it keeps the
-tool shareable without publishing which plugins you run.
+## Credits
 
-## Performance
-
-A warm run finishes in well under a second. The direct pass stores each source's
-ETag in `%LOCALAPPDATA%\BetterDiscordAutoUpdate\http-cache.json` and sends
-`If-None-Match`, so an unchanged plugin costs a 304 with no body transferred.
-Only the first run downloads the plugin files themselves.
-
-## Files it touches
-
-| Path | Purpose |
-| --- | --- |
-| `%LOCALAPPDATA%\BetterDiscordAutoUpdate\update.log` | Run log, trimmed at 512 KB |
-| `%LOCALAPPDATA%\BetterDiscordAutoUpdate\http-cache.json` | ETags for conditional requests |
-| `%APPDATA%\BetterDiscord\plugins\*.plugin.js` | Updated in place when newer |
-| `%LOCALAPPDATA%\<channel>\app-*\resources` | Injection, repaired only when missing |
-
-## Known limits
-
-- If Discord updates part way through a session and is then force-closed, the
-  repeating pass will find the injection missing but will not repair it while
-  Discord is open. It is logged as a warning and repaired at the next logon, or
-  immediately with `-Force`.
-- The direct pass trusts each plugin author's `@updateUrl`. That is the same
-  trust BetterDiscord's own updater places in the store, but it is worth
-  knowing.
-- Windows only. The BetterDiscord CLI itself is cross-platform, so the same
-  three layers would port to a launchd agent or a systemd user timer.
+Built on the [BetterDiscord CLI](https://github.com/BetterDiscord/cli), which
+does the actual installing and updating.
 
 ## Licence
 

@@ -1,8 +1,2 @@
-# Your personal plugin update URLs. Keeping this out of version control is the
-# point of overrides.example.json: the tool stays shareable while your plugin
-# list stays yours.
-overrides.json
-
-# Local logs and state, should they ever be redirected into the repo folder.
+# Local logs, should they ever be written into the repository folder.
 *.log
-http-cache.json
