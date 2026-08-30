@@ -77,10 +77,11 @@ carry on.
 Go to the
 [releases page](https://github.com/yard9/betterdiscord-auto-update/releases)
 and download the zip from the latest release. Extract it somewhere permanent,
-such as inside your Documents folder. The scheduled task points at wherever you
-put it, so moving the folder later means setting it up again.
+such as inside your Documents folder. You will get a single folder containing
+five files. The scheduled task points at wherever you put it, so moving the
+folder later means setting it up again.
 
-### Step 3: open PowerShell inside that folder
+### Step 3: open Terminal inside that folder
 
 This part matters, because the commands below only work from inside the folder
 you extracted.
@@ -91,52 +92,47 @@ Start menu and move to the folder yourself using `cd`, followed by the full
 path in quotes:
 
 ```powershell
-cd "C:\Users\YourName\Documents\BetterDiscord-AutoUpdate"
+cd "C:\Users\YourName\Documents\BetterDiscord-AutoUpdate-1.0.0"
 ```
 
 Replace that path with wherever you actually extracted it. A quick way to get
 it right is to click the address bar at the top of the File Explorer window,
-which turns it into text you can copy.
+which turns it into text you can copy. To confirm you are in the right place,
+run `dir`, which should list `Update-BetterDiscord.ps1`.
 
-The `.\` at the start of the commands that follow means "in the folder I am
-currently in". That is why they will not work from anywhere else.
-
-### Step 4: unblock the files
-
-Windows marks anything downloaded from the internet as blocked, which stops
-PowerShell running it. Clear that mark:
+### Step 4: unblock the files and try it once
 
 ```powershell
 Get-ChildItem *.ps1 | Unblock-File
-```
-
-### Step 5: try it once by hand
-
-```powershell
-.\Update-BetterDiscord.ps1 -Console
-```
-
-The `-Console` switch prints what it is doing rather than only writing to the
-log. You should see it confirm that BetterDiscord is installed and up to date.
-
-If PowerShell refuses and mentions an execution policy, that is Windows being
-cautious about scripts in general. You can allow this one without changing any
-settings permanently:
-
-```powershell
 powershell -ExecutionPolicy Bypass -File .\Update-BetterDiscord.ps1 -Console
 ```
 
-### Step 6: set it to run automatically
+The first line clears the mark Windows puts on anything downloaded from the
+internet.
+
+The second line needs a word of explanation, because it looks more complicated
+than it should. Windows refuses to run PowerShell scripts by default, as a
+safety measure, and simply typing `.\Update-BetterDiscord.ps1` will be blocked
+on most machines. Writing it out this way runs this one script and nothing
+else, and changes no settings on your PC. There is no need to lower that
+protection permanently, and you should not.
+
+`-Console` prints what it is doing rather than only writing to the log. You
+should see it confirm that BetterDiscord is installed and up to date.
+
+### Step 5: set it to run automatically
 
 ```powershell
-.\Register-Task.ps1
+powershell -ExecutionPolicy Bypass -File .\Register-Task.ps1
 ```
 
 This creates a scheduled task, which is Windows' built in way of running
 something on a timer. The task is called **BetterDiscord Auto Update** and runs
 two minutes after you sign in, then every six hours while your PC is on. It
 runs silently, so you will not see a window appear.
+
+That is the last step. The task carries the same permission setting internally,
+so it keeps working from then on without any of this.
 
 ## Checking it worked
 
@@ -164,25 +160,26 @@ Start-ScheduledTask -TaskName "BetterDiscord Auto Update"
 
 ## Options
 
-Run these from inside the folder, as in step 3.
+Run these from inside the folder, as in step 3, keeping the same
+`powershell -ExecutionPolicy Bypass -File` prefix explained in step 4.
 
 ```powershell
 # Reinstall right now, even though Discord is open.
 # This will close and reopen Discord.
-.\Update-BetterDiscord.ps1 -Force -Console
+powershell -ExecutionPolicy Bypass -File .\Update-BetterDiscord.ps1 -Force -Console
 
 # Use Discord PTB or Canary instead of the normal release.
-.\Update-BetterDiscord.ps1 -Channel ptb -Console
-.\Register-Task.ps1 -Channel ptb
+powershell -ExecutionPolicy Bypass -File .\Update-BetterDiscord.ps1 -Channel ptb -Console
+powershell -ExecutionPolicy Bypass -File .\Register-Task.ps1 -Channel ptb
 
 # Check every twelve hours instead of every six.
-.\Register-Task.ps1 -RepeatHours 12
+powershell -ExecutionPolicy Bypass -File .\Register-Task.ps1 -RepeatHours 12
 
 # Only check when you sign in, with no repeat during the day.
-.\Register-Task.ps1 -RepeatHours 0
+powershell -ExecutionPolicy Bypass -File .\Register-Task.ps1 -RepeatHours 0
 
 # Start sooner after sign-in.
-.\Register-Task.ps1 -LogonDelayMinutes 1
+powershell -ExecutionPolicy Bypass -File .\Register-Task.ps1 -LogonDelayMinutes 1
 ```
 
 Running `Register-Task.ps1` again replaces the existing task, so changing an
@@ -202,7 +199,7 @@ whether BetterDiscord is present, and everything beyond that is handled by
 ## Removing it
 
 ```powershell
-.\Register-Task.ps1 -Unregister
+powershell -ExecutionPolicy Bypass -File .\Register-Task.ps1 -Unregister
 ```
 
 That deletes the scheduled task. You can then delete the folder you extracted.
@@ -210,9 +207,15 @@ BetterDiscord itself is untouched and stays installed.
 
 ## If something goes wrong
 
-**PowerShell says the term `.\Update-BetterDiscord.ps1` is not recognised.**
-You are not in the right folder. Go back to step 3. You can check where you are
-by running `Get-Location`, and see what is in that folder with `Get-ChildItem`.
+**"running scripts is disabled on this system".** You have left off the
+`powershell -ExecutionPolicy Bypass -File` prefix and typed the script name on
+its own. Windows blocks scripts by default, so the full form from step 4 is
+needed every time you run one of these by hand.
+
+**"The term '.\Update-BetterDiscord.ps1' is not recognised".** You are not in
+the right folder. Run `dir` to see where you are. If it does not list
+`Update-BetterDiscord.ps1`, go back to step 3. This most often happens when a
+folder ends up inside another folder of a similar name after extracting.
 
 **The log says bdcli was not found.** The winget install in step 1 did not
 finish. Check whether the files arrived:
